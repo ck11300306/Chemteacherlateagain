@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>化學老師遲到賭盤｜跨裝置同步版</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --sub: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px;
+      line-height: 1.4;
+    }
+    .wrap { max-width: 1024px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+    .err-bar {
+      display: none;
+      background: #7f1d1d;
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+    }
+    .err-bar.show { display: block; }
+
+    .test-bar {
+      background: #172033;
+      border: 1px solid #3b82f680;
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 9px 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+      white-space: nowrap;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--green); color: #052e16; }
+    .btn-amber { background: var(--amber); color: #1c1917; }
+    .btn-ghost { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+
+    .signal-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      flex-wrap: wrap;
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+    .title-area { display: flex; align-items: center; gap: 10px; }
+    .title-area h1 { font-size: 1.15rem; }
+    .pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #334155;
+      color: #cbd5e1;
+    }
+    .pill.open { background: #10b98126; color: #34d399; border: 1px solid #10b98166; }
+    .pill.locked { background: #f59e0b26; color: #fbbf24; border: 1px solid #f59e0b66; }
+    .pill.closed { background: #8b5cf626; color: #c4b5fd; border: 1px solid #8b5cf666; }
+
+    .clock-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.9rem;
+    }
+    .clock-main { font-size: 1.25rem; font-weight: 800; color: #60a5fa; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title { font-size: 0.98rem; font-weight: 700; }
+
+    .row-seat { display: flex; align-items: center; gap: 10px; }
+    select {
+      background: var(--sub);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .slider-block {
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slider-top { display: flex; justify-content: space-between; align-items: center; }
+    .slider-label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    .time-val { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #60a5fa; }
+    .time-val.green { color: #34d399; }
+    .slider-controls { display: flex; align-items: center; gap: 10px; }
+    .step-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--blue);
+      height: 12px;
+      cursor: pointer;
+    }
+    .range-ticks { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); }
+
+    .odds-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; }
+    .odds-item {
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.85rem;
+    }
+    .odds-item.me { border-color: var(--blue); }
+    .odds-top { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+    .bar-bg { height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--green)); transition: width 0.3s; }
+
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      background: var(--sub);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+    .rank-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 270px; overflow-y: auto; }
+    .rank-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-row.me { border-color: var(--blue); background: #17255466; }
+
+    .chart-box { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px; width: 100%; }
+    .legend { display: flex; gap: 14px; font-size: 0.76rem; color: var(--muted); justify-content: flex-end; margin-bottom: 4px; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-mask.show { display: flex; }
+    .modal-card {
+      background: #1e293b;
+      border: 2px solid var(--blue);
+      border-radius: 16px;
+      padding: 22px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.82) translateY(16px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-tag {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #3b82f626;
+      color: #60a5fa;
+      margin-bottom: 8px;
+    }
+    .modal-rank { font-size: 2.2rem; font-weight: 900; color: #fbbf24; margin: 6px 0; }
+    .modal-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 18px; }
+    .stat-box { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px 8px; }
+    .stat-label { font-size: 0.74rem; color: var(--muted); }
+    .stat-num { font-size: 1.05rem; font-weight: 800; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="errBar" class="err-bar"></div>
+
+    <div class="test-bar">
+      <button id="startTestBtn" class="btn btn-blue">▶ 開始測試（全體開盤）</button>
+      <button id="skipLockBtn" class="btn btn-amber" disabled>⏩ 立即封盤</button>
+      <button id="resetTestBtn" class="btn btn-ghost">↺ 重置本局</button>
+
+      <div class="signal-box">
+        <button id="arriveSignalBtn" class="btn btn-green" disabled>🔔 老師來了 (<span id="arrCnt">0</span>/3)</button>
+        <button id="classSignalBtn" class="btn btn-green" disabled>📚 開始上課 (<span id="clsCnt">0</span>/3)</button>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="title-area">
+        <h1>化學老師遲到賭盤</h1>
+        <span id="phasePill" class="pill">連線中...</span>
+      </div>
+      <div class="clock-box">
+        <span>已下注 <strong id="betCountTxt">0</strong> 人</span>
+        <span>模擬時間 <span id="simClock" class="clock-main">12:50</span></span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-head">
+          <span id="betPanelTitle" class="card-title">下注區</span>
+          <span id="countdownTxt" style="font-size:0.82rem; color:var(--muted);">等待開盤</span>
+        </div>
+
+        <div id="betForm" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="row-seat">
+            <label for="seatSelect" style="font-size:0.86rem; color:var(--muted);">座號</label>
+            <select id="seatSelect"></select>
+            <span id="betStatusBadge" style="font-size:0.82rem; color:#34d399;"></span>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <span class="slider-label">預測「到教室」</span>
+              <span id="arriveDisplay" class="time-val">13:05</span>
+            </div>
+            <div class="slider-controls">
+              <button type="button" class="step-btn" data-target="arrive" data-step="-1">−</button>
+              <input id="arriveRange" type="range" min="0" max="40" value="15" />
+              <button type="button" class="step-btn" data-target="arrive" data-step="1">+</button>
+            </div>
+            <div class="range-ticks"><span>12:50</span><span>13:10</span><span>13:30</span></div>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <span class="slider-label">預測「開始上課」（不早於到教室）</span>
+              <span id="classDisplay" class="time-val green">13:12</span>
+            </div>
+            <div class="slider-controls">
+              <button type="button" class="step-btn" data-target="class" data-step="-1">−</button>
+              <input id="classRange" type="range" min="0" max="40" value="22" />
+              <button type="button" class="step-btn" data-target="class" data-step="1">+</button>
+            </div>
+            <div class="range-ticks"><span>12:50</span><span>13:10</span><span>13:30</span></div>
+          </div>
+
+          <button id="submitBetBtn" class="btn btn-blue" style="padding:12px;" disabled>送出下注</button>
+        </div>
+
+        <div id="oddsView" style="display:none; flex-direction:column; gap:8px;">
+          <div id="oddsList" class="odds-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">神準排行榜</span>
+          <div class="tabs" id="rankTabs">
+            <button class="tab active" data-rank="arrive">到教室</button>
+            <button class="tab" data-rank="class">開始上課</button>
+            <button class="tab" data-rank="all">全部</button>
+          </div>
+        </div>
+        <ul id="rankList" class="rank-list"></ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">歷史時間統計圖表</span>
+        <div class="tabs" id="chartTabs">
+          <button class="tab active" data-day="mon">星期一</button>
+          <button class="tab" data-day="thu">星期四</button>
+          <button class="tab" data-day="fri">星期五</button>
+          <button class="tab" data-day="all">全部時間</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <div class="legend">
+          <span><i class="dot" style="background:#3b82f6;"></i>到教室</span>
+          <span><i class="dot" style="background:#10b981;"></i>開始上課</span>
+        </div>
+        <svg id="chartSvg" viewBox="0 0 760 210" style="width:100%; height:auto; display:block;"></svg>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalMask" class="modal-mask">
+    <div class="modal-card">
+      <div id="modalTag" class="modal-tag">老師來了！</div>
+      <div id="modalSub" style="font-size:0.86rem; color:var(--muted);">實際時間 13:02</div>
+      <div id="modalRank" class="modal-rank">第 1 名</div>
+      <div class="modal-stats">
+        <div class="stat-box">
+          <div class="stat-label">距離準確</div>
+          <div id="modalDiff" class="stat-num">差 1 分</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">超越全班</div>
+          <div id="modalPct" class="stat-num">92%</div>
+        </div>
+      </div>
+      <button id="closeModalBtn" class="btn btn-blue" style="width:100%;">知道了</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore, doc, setDoc, updateDoc, onSnapshot, runTransaction,
+      collection, addDoc
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzf4_I0jP9qZ-ukJUNAdQqVY-LTmY3LN8",
+      authDomain: "chemteacherlate.firebaseapp.com",
+      projectId: "chemteacherlate",
+      storageBucket: "chemteacherlate.firebasestorage.app",
+      messagingSenderId: "967489539000",
+      appId: "1:967489539000:web:7bddb02e45bf1108a7dd4d",
+      measurementId: "G-17591JFCSM"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const gameRef = doc(db, "chemBet", "current");
+    const histCol = collection(db, "chemBetHistory");
+
+    const LOCK_SECONDS = 120;
+    const BASE_MIN = 12 * 60 + 50;
+    const $ = (id) => document.getElementById(id);
+
+    const fmtTime = (offset) => {
+      const total = BASE_MIN + Math.round(offset);
+      const h = String(Math.floor(total / 60)).padStart(2, '0');
+      const m = String(total % 60).padStart(2, '0');
+      return `${h}:${m}`;
+    };
+
+    const showErr = (msg) => {
+      const el = $('errBar');
+      el.textContent = msg;
+      el.classList.add('show');
+    };
+
+    const defaultHistory = {
+      mon: [
+        { label: '10/05', arrive: 14, cls: 20 },
+        { label: '10/12', arrive: 18, cls: 25 },
+        { label: '10/19', arrive: 11, cls: 17 },
+      ],
+      thu: [
+        { label: '10/08', arrive: 10, cls: 16 },
+        { label: '10/15', arrive: 13, cls: 19 },
+        { label: '10/22', arrive: 9,  cls: 15 },
+      ],
+      fri: [
+        { label: '10/09', arrive: 20, cls: 27 },
+        { label: '10/16', arrive: 17, cls: 24 },
+        { label: '10/23', arrive: 22, cls: 29 },
+      ],
+    };
+
+    const local = {
+      mySeat: Number(localStorage.getItem('chem_seat') || 1),
+      rankTab: 'arrive',
+      chartTab: 'mon',
+      shownArriveModal: false,
+      shownClassModal: false,
+      game: {
+        phase: 'idle',
+        startTime: 0,
+        lockTime: 0,
+        arrClicks: 0,
+        clsClicks: 0,
+        actualArrive: null,
+        actualClass: null,
+        bets: {},
+      },
+      history: structuredClone(defaultHistory),
+    };
+
+    const seatSel = $('seatSelect');
+    for (let i = 1; i <= 38; i++) {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${i} 號`;
+      seatSel.appendChild(opt);
+    }
+    seatSel.value = local.mySeat;
+
+    function syncSliders() {
+      let arr = Number($('arriveRange').value);
+      let cls = Number($('classRange').value);
+      if (cls < arr) {
+        cls = arr;
+        $('classRange').value = cls;
+      }
+      $('arriveDisplay').textContent = fmtTime(arr);
+      $('classDisplay').textContent = fmtTime(cls);
+    }
+    $('arriveRange').addEventListener('input', syncSliders);
+    $('classRange').addEventListener('input', syncSliders);
+    document.querySelectorAll('.step-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const el = btn.dataset.target === 'arrive' ? $('arriveRange') : $('classRange');
+        el.value = Math.min(40, Math.max(0, Number(el.value) + Number(btn.dataset.step)));
+        syncSliders();
+      });
+    });
+
+    seatSel.addEventListener('change', () => {
+      local.mySeat = Number(seatSel.value);
+      localStorage.setItem('chem_seat', local.mySeat);
+      renderAll();
+    });
+
+    function getSimOffset() {
+      const g = local.game;
+      if (!g.lockTime || g.phase === 'idle' || g.phase === 'open') return 0;
+      const secAfterLock = Math.max(0, Math.floor((Date.now() - g.lockTime) / 1000));
+      return Math.min(40, secAfterLock);
+    }
+
+    function getEffectivePhase() {
+      const g = local.game;
+      if (g.phase === 'open' && g.lockTime && Date.now() >= g.lockTime) return 'locked';
+      return g.phase || 'idle';
+    }
+
+    onSnapshot(gameRef, (snap) => {
+      $('errBar').classList.remove('show');
+      if (snap.exists()) {
+        local.game = { bets: {}, ...snap.data() };
+      } else {
+        local.game = { phase: 'idle', startTime: 0, lockTime: 0, arrClicks: 0, clsClicks: 0, actualArrive: null, actualClass: null, bets: {} };
+      }
+
+      if (local.game.phase === 'idle' || local.game.phase === 'open') {
+        local.shownArriveModal = false;
+        local.shownClassModal = false;
+      }
+      if (local.game.actualArrive != null && !local.shownArriveModal) {
+        local.shownArriveModal = true;
+        showSettlement('arrive', local.game.actualArrive);
+      }
+      if (local.game.actualClass != null && !local.shownClassModal) {
+        local.shownClassModal = true;
+        showSettlement('class', local.game.actualClass);
+      }
+      renderAll();
+    }, (err) => {
+      showErr("連線失敗：請確認 Firebase Console 已建立 Firestore Database 並設為測試模式。(" + err.code + ")");
+    });
+
+    onSnapshot(histCol, (snap) => {
+      local.history = structuredClone(defaultHistory);
+      snap.forEach(d => {
+        const item = d.data();
+        const day = item.day || 'mon';
+        if (local.history[day]) local.history[day].push(item);
+      });
+      renderChart();
+    });
+
+    $('startTestBtn').addEventListener('click', async () => {
+      const now = Date.now();
+      await setDoc(gameRef, {
+        phase: 'open',
+        startTime: now,
+        lockTime: now + LOCK_SECONDS * 1000,
+        arrClicks: 0,
+        clsClicks: 0,
+        actualArrive: null,
+        actualClass: null,
+        bets: {},
+      });
+    });
+
+    $('skipLockBtn').addEventListener('click', async () => {
+      await updateDoc(gameRef, { phase: 'locked', lockTime: Date.now() });
+    });
+
+    $('resetTestBtn').addEventListener('click', async () => {
+      await setDoc(gameRef, {
+        phase: 'idle',
+        startTime: 0,
+        lockTime: 0,
+        arrClicks: 0,
+        clsClicks: 0,
+        actualArrive: null,
+        actualClass: null,
+        bets: {},
+      });
+    });
+
+    $('submitBetBtn').addEventListener('click', async () => {
+      if (getEffectivePhase() !== 'open') return;
+      const seat = local.mySeat;
+      const arrive = Number($('arriveRange').value);
+      const cls = Number($('classRange').value);
+      await updateDoc(gameRef, {
+        [`bets.${seat}`]: { seat, arrive, cls, updatedAt: Date.now() }
+      });
+    });
+
+    $('arriveSignalBtn').addEventListener('click', async () => {
+      if (local.game.actualArrive != null) return;
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(gameRef);
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (data.actualArrive != null) return;
+        const next = (data.arrClicks || 0) + 1;
+        const patch = { arrClicks: next };
+        if (next >= 3) patch.actualArrive = Math.max(1, getSimOffset());
+        tx.update(gameRef, patch);
+      });
+    });
+
+    $('classSignalBtn').addEventListener('click', async () => {
+      if (local.game.actualClass != null) return;
+      let settled = null;
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(gameRef);
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (data.actualClass != null) return;
+        const next = (data.clsClicks || 0) + 1;
+        const patch = { clsClicks: next };
+        if (next >= 3) {
+          const offset = Math.max(data.actualArrive ?? 1, getSimOffset());
+          patch.actualClass = offset;
+          patch.phase = 'closed';
+          settled = { arrive: data.actualArrive ?? offset, cls: offset };
+        }
+        tx.update(gameRef, patch);
+      });
+      if (settled) {
+        const d = new Date();
+        await addDoc(histCol, {
+          day: 'mon',
+          label: `${d.getMonth() + 1}/${d.getDate()}`,
+          arrive: settled.arrive,
+          cls: settled.cls
+        });
+      }
+    });
+
+    function renderAll() {
+      const phase = getEffectivePhase();
+      const g = local.game;
+      const betsMap = g.bets || {};
+      const betsArr = Object.values(betsMap);
+
+      $('betCountTxt').textContent = betsArr.length;
+      $('arrCnt').textContent = g.arrClicks || 0;
+      $('clsCnt').textContent = g.clsClicks || 0;
+      $('simClock').textContent = fmtTime(getSimOffset());
+
+      const pill = $('phasePill');
+      if (phase === 'idle') {
+        pill.className = 'pill'; pill.textContent = '待機中';
+        $('countdownTxt').textContent = '按「開始測試」全體開盤';
+      } else if (phase === 'open') {
+        pill.className = 'pill open'; pill.textContent = '開盤中';
+        const left = Math.max(0, Math.ceil((g.lockTime - Date.now()) / 1000));
+        $('countdownTxt').textContent = `距離封盤 ${left} 秒`;
+      } else if (phase === 'locked') {
+        pill.className = 'pill locked'; pill.textContent = '已封盤・計算勝率';
+        $('countdownTxt').textContent = '等待 3 人按下老師訊號';
+      } else {
+        pill.className = 'pill closed'; pill.textContent = '已收盤';
+        $('countdownTxt').textContent = '本局已結算';
+      }
+
+      $('submitBetBtn').disabled = phase !== 'open';
+      $('skipLockBtn').disabled = phase !== 'open';
+      $('arriveSignalBtn').disabled = (phase === 'idle' || phase === 'closed' || g.actualArrive != null);
+      $('classSignalBtn').disabled = (phase === 'idle' || phase === 'closed' || g.actualClass != null);
+
+      const myBet = betsMap[local.mySeat];
+      $('betStatusBadge').textContent = myBet ? `✓ ${local.mySeat}號已下注` : '';
+
+      if (phase === 'locked' || phase === 'closed') {
+        $('betPanelTitle').textContent = '封盤勝率預估';
+        $('betForm').style.display = 'none';
+        $('oddsView').style.display = 'flex';
+        renderOdds(betsArr);
+      } else {
+        $('betPanelTitle').textContent = '下注區';
+        $('betForm').style.display = 'flex';
+        $('oddsView').style.display = 'none';
+      }
+
+      renderRanking(betsArr);
+    }
+
+    function renderOdds(betsArr) {
+      if (!betsArr.length) {
+        $('oddsList').innerHTML = '<div style="color:var(--muted); font-size:0.85rem;">本局尚無人下注</div>';
+        return;
+      }
+      const nowOff = getSimOffset();
+      const target = local.game.actualArrive != null ? 'cls' : 'arrive';
+      const scored = betsArr.map(b => {
+        const dist = Math.abs(b[target] - (nowOff + 4));
+        const weight = Math.max(0.05, 1 / (1 + dist * 0.45));
+        return { ...b, weight };
+      });
+      const sum = scored.reduce((a, b) => a + b.weight, 0) || 1;
+      scored.sort((a, b) => b.weight - a.weight);
+
+      $('oddsList').innerHTML = scored.map(b => {
+        const pct = Math.round((b.weight / sum) * 100);
+        const isMe = b.seat === local.mySeat;
+        return `
+          <div class="odds-item ${isMe ? 'me' : ''}">
+            <div class="odds-top">
+              <strong>${b.seat} 號 ${isMe ? '(你)' : ''}</strong>
+              <span>到 ${fmtTime(b.arrive)} / 課 ${fmtTime(b.cls)} ・ <strong>${pct}%</strong></span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRanking(betsArr) {
+      if (!betsArr.length) {
+        $('rankList').innerHTML = '<li class="rank-row" style="color:var(--muted);">等待同學下注...</li>';
+        return;
+      }
+      const refArr = local.game.actualArrive ?? 14;
+      const refCls = local.game.actualClass ?? 21;
+      const rows = betsArr.map(b => {
+        const dArr = Math.abs(b.arrive - refArr);
+        const dCls = Math.abs(b.cls - refCls);
+        const score = local.rankTab === 'arrive' ? dArr : local.rankTab === 'class' ? dCls : (dArr + dCls);
+        return { ...b, score };
+      }).sort((a, b) => a.score - b.score);
+
+      $('rankList').innerHTML = rows.map((r, i) => `
+        <li class="rank-row ${r.seat === local.mySeat ? 'me' : ''}">
+          <span><strong>#${i + 1}</strong> ${r.seat} 號 ${r.seat === local.mySeat ? '(你)' : ''}</span>
+          <span style="color:var(--muted);">誤差 <strong style="color:var(--text);">${r.score} 分</strong></span>
+        </li>
+      `).join('');
+    }
+
+    function renderChart() {
+      const svg = $('chartSvg');
+      const data = local.chartTab === 'all'
+        ? [...local.history.mon, ...local.history.thu, ...local.history.fri]
+        : local.history[local.chartTab];
+
+      const W = 760, H = 210, padL = 46, padR = 20, padT = 16, padB = 28;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const xOf = (i) => padL + (data.length <= 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+      const yOf = (v) => padT + plotH - (v / 35) * plotH;
+
+      let html = '';
+      [0, 10, 20, 30].forEach(v => {
+        const y = yOf(v);
+        html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#334155" stroke-dasharray="3,3"/>`;
+        html += `<text x="${padL - 8}" y="${y + 4}" fill="#94a3b8" font-size="11" text-anchor="end">${fmtTime(v)}</text>`;
+      });
+
+      const arrPts = data.map((d, i) => `${xOf(i)},${yOf(d.arrive)}`).join(' ');
+      const clsPts = data.map((d, i) => `${xOf(i)},${yOf(d.cls)}`).join(' ');
+      html += `<polyline fill="none" stroke="#3b82f6" stroke-width="2.5" points="${arrPts}"/>`;
+      html += `<polyline fill="none" stroke="#10b981" stroke-width="2.5" points="${clsPts}"/>`;
+
+      data.forEach((d, i) => {
+        const x = xOf(i);
+        html += `<circle cx="${x}" cy="${yOf(d.arrive)}" r="4" fill="#3b82f6"/>`;
+        html += `<circle cx="${x}" cy="${yOf(d.cls)}" r="4" fill="#10b981"/>`;
+        html += `<text x="${x}" y="${H - 8}" fill="#94a3b8" font-size="10" text-anchor="middle">${d.label}</text>`;
+      });
+      svg.innerHTML = html;
+    }
+
+    function showSettlement(type, actualOffset) {
+      const betsArr = Object.values(local.game.bets || {});
+      if (!betsArr.length) return;
+      const key = type === 'arrive' ? 'arrive' : 'cls';
+      const sorted = betsArr
+        .map(b => ({ seat: b.seat, diff: Math.abs(b[key] - actualOffset) }))
+        .sort((a, b) => a.diff - b.diff);
+
+      let myIdx = sorted.findIndex(x => x.seat === local.mySeat);
+      if (myIdx === -1) myIdx = 0;
+      const me = sorted[myIdx];
+      const pct = sorted.length > 1 ? Math.round(((sorted.length - 1 - myIdx) / (sorted.length - 1)) * 100) : 100;
+
+      $('modalTag').textContent = type === 'arrive' ? '老師到教室了！' : '老師開始上課了！（已收盤）';
+      $('modalSub').textContent = `實際時間 ${fmtTime(actualOffset)}（${me.seat} 號結算）`;
+      $('modalRank').textContent = `第 ${myIdx + 1} 名`;
+      $('modalDiff').textContent = me.diff === 0 ? '完全命中！' : `差 ${me.diff} 分`;
+      $('modalPct').textContent = `${pct}%`;
+      $('modalMask').classList.add('show');
+    }
+
+    $('closeModalBtn').addEventListener('click', () => $('modalMask').classList.remove('show'));
+    $('rankTabs').addEventListener('click', (e) => {
+      if (!e.target.dataset.rank) return;
+      local.rankTab = e.target.dataset.rank;
+      $('rankTabs').querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === e.target));
+      renderRanking(Object.values(local.game.bets || {}));
+    });
+    $('chartTabs').addEventListener('click', (e) => {
+      if (!e.target.dataset.day) return;
+      local.chartTab = e.target.dataset.day;
+      $('chartTabs').querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === e.target));
+      renderChart();
+    });
+
+    setInterval(renderAll, 1000);
+    syncSliders();
+    renderChart();
+  </script>
+</body>
+</html>

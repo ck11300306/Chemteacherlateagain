@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>今天趕進度 🧪</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    /* 滑順拉桿樣式 */
+    input[type="range"].time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(14, 165, 233, 0.45);
+      cursor: grab;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.15);
+    }
+    input[type="range"].time-slider.indigo::-webkit-slider-thumb {
+      background: #6366f1;
+      box-shadow: 0 2px 6px rgba(99, 102, 241, 0.45);
+    }
+    input[type="range"].time-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(14, 165, 233, 0.45);
+      cursor: grab;
+    }
+    /* 修復輸入框游標距離與字體 */
+    .clean-input {
+      letter-spacing: normal;
+      line-height: 1.4;
+    }
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- 頂部跨裝置測試控制條 -->
+  <div class="bg-slate-900 text-white text-sm sticky top-0 z-40 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnStartTest" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition disabled:opacity-40">
+          ▶ 開始測試（2分鐘封盤）
+        </button>
+        <button id="btnForceClose" class="hidden px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold transition">
+          ⏭️ 立即封盤
+        </button>
+        <button id="btnFastForward" class="hidden px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold transition">
+          +5分 ⏩
+        </button>
+        <button id="btnEndTest" class="hidden px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold transition">
+          結束測試
+        </button>
+        <button id="btnClearTest" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs transition">
+          清除測試紀錄
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="tabIdentityBadge" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs text-slate-300 font-mono">
+          分頁 #------
+        </span>
+        <button id="btnDiagOpen" class="px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium flex items-center gap-1.5 transition">
+          <span id="cloudDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="cloudStatusText">連線中...</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主內容 -->
+  <main class="max-w-5xl mx-auto px-4 pt-6 space-y-6">
+
+    <!-- 標題與即時狀態列 -->
+    <header class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">今天趕進度 🧪</h1>
+          <span id="modePill" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600">正式模式</span>
+        </div>
+        <p class="text-slate-500 text-sm mt-1">
+          開盤：週一、四、五 12:00～12:50 ｜ 預測到班與開課時間，封盤後滿 3 人回報即篤定結算
+        </p>
+      </div>
+      <div class="flex items-center gap-3 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 shrink-0">
+        <div class="text-right">
+          <div id="todayWeekday" class="text-xs font-bold text-sky-600">載入中...</div>
+          <div id="clockDisplay" class="text-xl font-mono font-extrabold text-slate-800">--:--:--</div>
+        </div>
+        <div class="h-8 w-px bg-slate-200"></div>
+        <div class="text-xs">
+          <div class="text-slate-400">目前盤口</div>
+          <div id="phaseLabel" class="font-bold text-slate-700">休盤中</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 上半區：下注 / 勝率與回報 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 左側主互動卡 -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+        <!-- 狀態 A：休盤中 -->
+        <div id="panelIdle" class="py-10 text-center space-y-3 hidden">
+          <div class="text-4xl">⏳</div>
+          <h2 class="text-lg font-bold text-slate-800">目前非開盤時段</h2>
+          <p class="text-sm text-slate-500">正式開盤為週一、四、五 12:00～12:50。<br/>隨時可按最上方「▶ 開始測試」跨裝置試玩！</p>
+        </div>
+
+        <!-- 狀態 B：下注表單（獨立 DOM，不受每秒時鐘干擾） -->
+        <div id="panelBetting" class="space-y-5 hidden">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-slate-900">🎯 立即下注</h2>
+            <span id="betCountdown" class="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              距離封盤 --:--
+            </span>
+          </div>
+
+          <!-- 已下注鎖定卡片 -->
+          <div id="myBetLockedCard" class="hidden rounded-xl bg-sky-50 border border-sky-200 p-4 space-y-1">
+            <div class="text-sm font-bold text-sky-800">✅ 本場已完成下注（每人限下注一次）</div>
+            <div id="myBetSummary" class="text-sm text-sky-700"></div>
+          </div>
+
+          <!-- 表單本體 -->
+          <form id="betForm" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="seatSelect" class="block text-xs font-bold text-slate-600 mb-1">座號（1～38 號）</label>
+                <select id="seatSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-400">
+                  <option value="">請選擇座號</option>
+                </select>
+              </div>
+              <div>
+                <label for="nicknameInput" class="block text-xs font-bold text-slate-600 mb-1">暱稱（選填）</label>
+                <input id="nicknameInput" type="text" maxlength="20" placeholder="例如：化學小王子" class="clean-input w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400" />
+              </div>
+            </div>
+
+            <!-- 預測 1：老師到教室 -->
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-700">🚪 老師到教室時間</span>
+                <span id="arriveTimeLabel" class="text-xl font-mono font-extrabold text-sky-600">13:05</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <button type="button" id="arriveMinus" class="w-9 h-9 rounded-lg bg-white border border-slate-300 font-bold text-lg hover:bg-slate-100 shrink-0">−</button>
+                <input id="arriveSlider" type="range" min="0" max="55" step="1" value="15" class="time-slider" />
+                <button type="button" id="arrivePlus" class="w-9 h-9 rounded-lg bg-white border border-slate-300 font-bold text-lg hover:bg-slate-100 shrink-0">+</button>
+              </div>
+              <div class="flex justify-between text-[11px] text-slate-400 font-mono">
+                <span>12:50</span><span>13:00</span><span>13:15</span><span>13:30</span><span>13:45</span>
+              </div>
+            </div>
+
+            <!-- 預測 2：老師開始上課 -->
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-700">📖 老師開始上課時間</span>
+                <span id="startTimeLabel" class="text-xl font-mono font-extrabold text-indigo-600">13:12</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <button type="button" id="startMinus" class="w-9 h-9 rounded-lg bg-white border border-slate-300 font-bold text-lg hover:bg-slate-100 shrink-0">−</button>
+                <input id="startSlider" type="range" min="0" max="55" step="1" value="22" class="time-slider indigo" />
+                <button type="button" id="startPlus" class="w-9 h-9 rounded-lg bg-white border border-slate-300 font-bold text-lg hover:bg-slate-100 shrink-0">+</button>
+              </div>
+              <div class="flex justify-between text-[11px] text-slate-400 font-mono">
+                <span>12:50</span><span>不可早於到班</span><span>13:45</span>
+              </div>
+            </div>
+
+            <button id="btnSubmitBet" type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-base shadow-sm transition disabled:opacity-50">
+              送出預測（送出後無法修改）
+            </button>
+          </form>
+        </div>
+
+        <!-- 狀態 C：封盤後（雙回報按鈕 + 即時勝率儀表板） -->
+        <div id="panelClosed" class="space-y-5 hidden">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <h2 class="text-lg font-bold text-slate-900">📊 封盤即時勝率＆現場回報</h2>
+            <span id="simClockBadge" class="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+              目前時間 12:50
+            </span>
+          </div>
+
+          <!-- 雙回報按鈕（滿 3 人篤定） -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="btnReportArrive" class="p-4 rounded-xl border-2 border-sky-200 bg-sky-50 hover:bg-sky-100 text-left transition disabled:opacity-60">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-sky-900">🚪 老師來了！</span>
+                <span id="arriveVoteCount" class="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-white text-sky-700 border border-sky-200">0/3</span>
+              </div>
+              <div id="arriveEventStatus" class="text-xs text-sky-700 mt-1">滿 3 人按下即鎖定到班時間</div>
+            </button>
+
+            <button id="btnReportStart" class="p-4 rounded-xl border-2 border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-left transition disabled:opacity-60">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-indigo-900">📖 老師開始上課了！</span>
+                <span id="startVoteCount" class="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">0/3</span>
+              </div>
+              <div id="startEventStatus" class="text-xs text-indigo-700 mt-1">滿 3 人按下即鎖定並結算本場</div>
+            </button>
+          </div>
+
+          <!-- 勝率列表 -->
+          <div>
+            <div class="flex items-center justify-between text-xs text-slate-500 mb-2">
+              <span>依目前時間即時估算奪冠機率</span>
+              <span id="probCountLabel">0 人參戰</span>
+            </div>
+            <div id="probList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側：本場下注名單 -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-slate-900">📝 本場名單</h2>
+          <span id="betListCount" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">0 人</span>
+        </div>
+        <div id="betList" class="space-y-2 overflow-y-auto max-h-[420px] flex-1 pr-1 text-sm">
+          <div class="text-center text-slate-400 py-10 text-xs">尚無同學下注</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下半區：三大排行榜 + 四大時間圖表 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 三大排行榜 -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-slate-900">🏆 神準排行榜</h2>
+          <div class="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs font-bold">
+            <button data-lb="all" class="lb-tab px-2.5 py-1 rounded-md bg-white shadow-sm text-slate-900">全部</button>
+            <button data-lb="arrive" class="lb-tab px-2.5 py-1 rounded-md text-slate-500">到教室</button>
+            <button data-lb="start" class="lb-tab px-2.5 py-1 rounded-md text-slate-500">開始上課</button>
+          </div>
+        </div>
+        <div id="leaderboardList" class="space-y-2 max-h-80 overflow-y-auto pr-1 text-sm">
+          <div class="text-center text-slate-400 py-10 text-xs">完成至少一場結算後顯示排行</div>
+        </div>
+      </div>
+
+      <!-- 四大時間統計圖表 -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-base font-bold text-slate-900">📈 老師到班／開課時間統計</h2>
+          <div class="flex gap-1 bg-slate-100 p-1 rounded-lg text-xs font-bold">
+            <button data-chart="all" class="chart-tab px-2.5 py-1 rounded-md bg-white shadow-sm text-slate-900">全部時間</button>
+            <button data-chart="1" class="chart-tab px-2.5 py-1 rounded-md text-slate-500">星期一</button>
+            <button data-chart="4" class="chart-tab px-2.5 py-1 rounded-md text-slate-500">星期四</button>
+            <button data-chart="5" class="chart-tab px-2.5 py-1 rounded-md text-slate-500">星期五</button>
+          </div>
+        </div>
+        <div class="relative h-64">
+          <canvas id="historyChart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast 通知 -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- 結算小方框 Modal -->
+  <div id="settlementModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+      <div id="modalEmoji" class="text-4xl">🎉</div>
+      <div>
+        <div id="modalBadge" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-700 mb-1">事件篤定</div>
+        <h3 id="modalTitle" class="text-xl font-extrabold text-slate-900">老師到教室了！</h3>
+        <p id="modalActualTime" class="text-sm font-mono font-bold text-slate-600 mt-1">實際時間：13:10</p>
+      </div>
+      <div id="modalMyStats" class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-sm"></div>
+      <button id="btnCloseModal" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+        太神啦，關閉視窗
+      </button>
+    </div>
+  </div>
+
+  <!-- 雲端連線診斷 Modal -->
+  <div id="diagModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900">🔌 雲端連線診斷</h3>
+        <button id="btnDiagClose" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <div class="text-xs space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200 font-mono">
+        <div>專案 ID：<span class="text-slate-800 font-bold">chemteacherlate</span></div>
+        <div>連線狀態：<span id="diagStatus" class="font-bold">連線中</span></div>
+        <div>Auth UID：<span id="diagUid" class="text-slate-700">尚未登入</span></div>
+        <div>分頁代號：<span id="diagTabId" class="text-slate-700">-</span></div>
+        <div>場次 ID：<span id="diagSessionId" class="text-slate-700">-</span></div>
+      </div>
+      <div>
+        <div class="text-xs font-bold text-slate-600 mb-1">最近連線日誌</div>
+        <div id="diagLogs" class="text-[11px] font-mono bg-slate-900 text-slate-200 p-3 rounded-xl max-h-40 overflow-y-auto space-y-1"></div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btnReconnect" class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">重新連線</button>
+        <button id="btnDiagOk" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import {
+      getFirestore, doc, setDoc, updateDoc, collection, query, where,
+      onSnapshot, runTransaction, getDocs, writeBatch
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+    import {
+      getAuth, signInAnonymously, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+    // ========= 1. Firebase 設定（已填入你的 chemteacherlate 專案） =========
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzf4_I0jP9qZ-ukJUNAdQqVY-LTmY3LN8",
+      authDomain: "chemteacherlate.firebaseapp.com",
+      projectId: "chemteacherlate",
+      storageBucket: "chemteacherlate.firebasestorage.app",
+      messagingSenderId: "967489539000",
+      appId: "1:967489539000:web:7bddb02e45bf1108a7dd4d",
+      measurementId: "G-17591JFCSM"
+    };
+
+    const BASE_MIN = 12 * 60 + 50; // 12:50 為 0 分鐘基準，最大 55 (13:45)
+    const TAB_CLIENT_ID = "TAB_" + Math.random().toString(36).substring(2, 8).toUpperCase();
+    const WEEKDAY_NAMES = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+
+    // 狀態集中管理
+    const state = {
+      uid: null,
+      connected: false,
+      logs: [],
+      testState: null,
+      liveState: null,
+      bets: [],
+      reports: [],
+      history: [],
+      lbFilter: "all",
+      chartFilter: "all",
+      shownModals: new Set(),
+      unsubs: [],
+      chartInstance: null
+    };
+
+    // DOM 快取
+    const $ = (id) => document.getElementById(id);
+
+    function addLog(tag, msg, level = "info") {
+      const t = new Date().toTimeString().slice(0, 8);
+      state.logs.unshift({ t, tag, msg, level });
+      if (state.logs.length > 30) state.logs.pop();
+      renderDiag();
+    }
+
+    function showToast(msg, tone = "info") {
+      const div = document.createElement("div");
+      const colors = {
+        info: "bg-slate-900 text-white",
+        ok: "bg-emerald-600 text-white",
+        err: "bg-rose-600 text-white"
+      };
+      div.className = `px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg ${colors[tone] || colors.info}`;
+      div.textContent = msg;
+      $("toastBox").appendChild(div);
+      setTimeout(() => div.remove(), 3200);
+    }
+
+    function minToTimeStr(offsetMin) {
+      const total = Math.round(BASE_MIN + offsetMin);
+      const h = Math.floor(total / 60);
+      const m = total % 60;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+
+    function nowToOffsetMin() {
+      const d = new Date();
+      const total = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+      return Math.max(0, Math.min(55, Math.round(total - BASE_MIN)));
+    }
+
+    function isTestMode() {
+      return Boolean(state.testState && state.testState.active);
+    }
+
+    function getActiveSession() {
+      if (isTestMode()) return state.testState;
+      return state.liveState;
+    }
+
+    function getCurrentClientId() {
+      // 測試模式：純記憶體分頁身分，複製分頁也不會撞號
+      if (isTestMode()) return TAB_CLIENT_ID;
+      // 正式模式：依匿名登入 UID 鎖定每人限下注一次
+      return state.uid || TAB_CLIENT_ID;
+    }
+
+    function getCollections() {
+      if (isTestMode()) {
+        return {
+          stateDoc: "test",
+          bets: "chem_test_bets",
+          reports: "chem_test_reports",
+          history: "chem_test_history"
+        };
+      }
+      return {
+        stateDoc: "live",
+        bets: "chem_live_bets",
+        reports: "chem_live_reports",
+        history: "chem_live_history"
+      };
+    }
+
+    function getCurrentSimOffsetMin() {
+      const sess = getActiveSession();
+      if (!sess) return 0;
+      if (isTestMode()) {
+        const closedAt = sess.forcedClosedAt || sess.closeAt || Date.now();
+        const elapsedMin = Math.max(0, (Date.now() - closedAt) / 60000);
+        const offset = Math.floor(elapsedMin) + (sess.virtualOffsetMin || 0);
+        return Math.max(0, Math.min(55, offset));
+      }
+      return nowToOffsetMin();
+    }
+
+    function getPhase() {
+      const now = new Date();
+      if (isTestMode()) {
+        const s = state.testState;
+        if (s.settled) return "closed";
+        if (s.forcedClosed || Date.now() >= s.closeAt) return "closed";
+        return "open";
+      }
+      // 正式模式：週一(1)、週四(4)、週五(5)
+      const day = now.getDay();
+      const mins = now.getHours() * 60 + now.getMinutes();
+      const isChemDay = [1, 4, 5].includes(day);
+      if (!isChemDay) return "idle";
+      if (mins >= 12 * 60 && mins < 12 * 60 + 50) return "open";
+      if (mins >= 12 * 60 + 50 && mins < 14 * 60) return "closed";
+      return "idle";
+    }
+
+    function getTodayLiveSessionId() {
+      const d = new Date();
+      return `live_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    // ========= 2. 初始化 Firebase =========
+    let app, db, auth;
+    try {
+      app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      auth = getAuth(app);
+      addLog("Init", "Firebase SDK 初始化成功");
+    } catch (e) {
+      addLog("InitError", e.message, "error");
+    }
+
+    function setCloudStatus(ok, text) {
+      state.connected = ok;
+      $("cloudDot").className = `w-2 h-2 rounded-full ${ok ? "bg-emerald-400" : "bg-rose-500"}`;
+      $("cloudStatusText").textContent = text;
+      $("diagStatus").textContent = text;
+      $("diagStatus").className = ok ? "font-bold text-emerald-600" : "font-bold text-rose-600";
+    }
+
+    function renderDiag() {
+      $("tabIdentityBadge").textContent = `分頁 #${TAB_CLIENT_ID.slice(4)}`;
+      $("diagTabId").textContent = TAB_CLIENT_ID;
+      $("diagUid").textContent = state.uid || "尚未登入";
+      const sess = getActiveSession();
+      $("diagSessionId").textContent = sess ? sess.sessionId : getTodayLiveSessionId();
+      $("diagLogs").innerHTML = state.logs
+        .map((l) => `<div class="${l.level === "error" ? "text-rose-400" : "text-slate-300"}">[${l.t}] ${l.tag}: ${l.msg}</div>`)
+        .join("");
+    }
+
+    function clearSubListeners() {
+      state.unsubs.forEach((fn) => fn && fn());
+      state.unsubs = [];
+    }
+
+    let currentSubKey = "";
+    function subscribeSessionData() {
+      if (!db || !state.uid) return;
+      const cols = getCollections();
+      const sess = getActiveSession();
+      const sessionId = isTestMode() ? sess.sessionId : getTodayLiveSessionId();
+      const key = `${cols.stateDoc}:${sessionId}`;
+      if (key === currentSubKey) return;
+      currentSubKey = key;
+
+      clearSubListeners();
+      addLog("Sync", `切換監聽場次 ${key}`);
+
+      const qBets = query(collection(db, cols.bets), where("sessionId", "==", sessionId));
+      state.unsubs.push(onSnapshot(qBets, (snap) => {
+        state.bets = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.seat - b.seat);
+        renderAll();
+      }, (err) => {
+        addLog("BetsErr", err.message, "error");
+        setCloudStatus(false, "讀取權限異常");
+      }));
+
+      const qReports = query(collection(db, cols.reports), where("sessionId", "==", sessionId));
+      state.unsubs.push(onSnapshot(qReports, (snap) => {
+        state.reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderAll();
+        checkAutoConfirmEvents();
+      }, (err) => {
+        addLog("ReportsErr", err.message, "error");
+      }));
+
+      const qHist = collection(db, cols.history);
+      state.unsubs.push(onSnapshot(qHist, (snap) => {
+        state.history = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        renderLeaderboard();
+        renderChart();
+      }, (err) => {
+        addLog("HistErr", err.message, "error");
+      }));
+    }
+
+    function startCloudListeners() {
+      if (!db) return;
+      onSnapshot(doc(db, "chem_state", "test"), (snap) => {
+        const prevActive = state.testState?.active;
+        const prevSession = state.testState?.sessionId;
+        state.testState = snap.exists() ? snap.data() : { active: false };
+        setCloudStatus(true, "跨裝置即時同步中");
+
+        if (state.testState.active && (!prevActive || prevSession !== state.testState.sessionId)) {
+          showToast("🔔 測試場次已同步開盤！", "ok");
+        }
+        subscribeSessionData();
+        renderAll();
+        checkSettlementModals();
+      }, (err) => {
+        addLog("StateErr", err.message, "error");
+        setCloudStatus(false, "異常點此查看");
+      });
+
+      onSnapshot(doc(db, "chem_state", "live"), (snap) => {
+        state.liveState = snap.exists() ? snap.data() : null;
+        subscribeSessionData();
+        renderAll();
+        checkSettlementModals();
+      });
+    }
+
+    async function connectAuth() {
+      if (!auth) return;
+      try {
+        setCloudStatus(false, "匿名登入中...");
+        await signInAnonymously(auth);
+      } catch (err) {
+        addLog("AuthErr", `${err.code || ""} ${err.message}`, "error");
+        setCloudStatus(false, "登入失敗(點此查看)");
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        state.uid = user.uid;
+        addLog("Auth", `匿名登入成功 (${user.uid.slice(0, 8)}...)`);
+        renderDiag();
+        startCloudListeners();
+      }
+    });
+    connectAuth();
+
+    // ========= 3. 表單互動（獨立不重繪） =========
+    function initStaticFormControls() {
+      const sel = $("seatSelect");
+      for (let i = 1; i <= 38; i++) {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = `${i} 號`;
+        sel.appendChild(opt);
+      }
+
+      const arriveSlider = $("arriveSlider");
+      const startSlider = $("startSlider");
+
+      function syncSliderLabels(changed) {
+        let a = parseInt(arriveSlider.value, 10);
+        let s = parseInt(startSlider.value, 10);
+        if (changed === "arrive" && s < a) {
+          s = a;
+          startSlider.value = String(s);
+        } else if (changed === "start" && s < a) {
+          s = a;
+          startSlider.value = String(s);
+        }
+        $("arriveTimeLabel").textContent = minToTimeStr(a);
+        $("startTimeLabel").textContent = minToTimeStr(s);
+      }
+
+      arriveSlider.addEventListener("input", () => syncSliderLabels("arrive"));
+      startSlider.addEventListener("input", () => syncSliderLabels("start"));
+
+      $("arriveMinus").addEventListener("click", () => {
+        arriveSlider.value = String(Math.max(0, parseInt(arriveSlider.value, 10) - 1));
+        syncSliderLabels("arrive");
+      });
+      $("arrivePlus").addEventListener("click", () => {
+        arriveSlider.value = String(Math.min(55, parseInt(arriveSlider.value, 10) + 1));
+        syncSliderLabels("arrive");
+      });
+      $("startMinus").addEventListener("click", () => {
+        const a = parseInt(arriveSlider.value, 10);
+        startSlider.value = String(Math.max(a, parseInt(startSlider.value, 10) - 1));
+        syncSliderLabels("start");
+      });
+      $("startPlus").addEventListener("click", () => {
+        startSlider.value = String(Math.min(55, parseInt(startSlider.value, 10) + 1));
+        syncSliderLabels("start");
+      });
+
+      syncSliderLabels("arrive");
+    }
+    initStaticFormControls();
+
+    // 送出下注
+    $("betForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.connected) return showToast("尚未連上雲端，請點右上角狀態燈檢查", "err");
+
+      const seat = parseInt($("seatSelect").value, 10);
+      if (!seat || seat < 1 || seat > 38) return showToast("請先選擇座號！", "err");
+
+      const nickname = $("nicknameInput").value.trim() || `${seat} 號同學`;
+      const arriveMin = parseInt($("arriveSlider").value, 10);
+      const startMin = parseInt($("startSlider").value, 10);
+      if (startMin < arriveMin) return showToast("上課時間不能早於到教室時間！", "err");
+
+      const clientId = getCurrentClientId();
+      if (state.bets.some((b) => b.clientId === clientId)) {
+        return showToast("你這場已經下過注了，每人限下注一次！", "err");
+      }
+
+      const cols = getCollections();
+      const sessionId = isTestMode() ? state.testState.sessionId : getTodayLiveSessionId();
+      const betDocRef = doc(db, cols.bets, `${sessionId}_seat_${seat}`);
+
+      $("btnSubmitBet").disabled = true;
+      try {
+        await runTransaction(db, async (tx) => {
+          const existing = await tx.get(betDocRef);
+          if (existing.exists()) throw new Error(`${seat} 號已經被下注過了！`);
+          tx.set(betDocRef, {
+            sessionId,
+            seat,
+            nickname,
+            arriveMin,
+            startMin,
+            clientId,
+            createdAt: Date.now()
+          });
+        });
+        showToast(`✅ ${seat} 號下注成功！`, "ok");
+      } catch (err) {
+        showToast(err.message || "下注失敗", "err");
+        addLog("BetErr", err.message, "error");
+      } finally {
+        $("btnSubmitBet").disabled = false;
+      }
+    });
+
+    // ========= 4. 測試控制條按鈕 =========
+    $("btnStartTest").addEventListener("click", async () => {
+      if (!state.connected) return showToast("雲端尚未連線", "err");
+      const now = Date.now();
+      const day = new Date().getDay();
+      const testWeekday = [1, 4, 5].includes(day) ? day : 1;
+      try {
+        await setDoc(doc(db, "chem_state", "test"), {
+          active: true,
+          sessionId: "test_" + now,
+          openedAt: now,
+          closeAt: now + 2 * 60 * 1000, // 2 分鐘後封盤
+          forcedClosed: false,
+          forcedClosedAt: null,
+          virtualOffsetMin: 0,
+          arrivedAtMin: null,
+          startedAtMin: null,
+          settled: false,
+          weekday: testWeekday
+        });
+        showToast("▶ 測試開盤！所有分頁與裝置已同步（2分鐘封盤）", "ok");
+      } catch (err) {
+        addLog("StartTestErr", err.message, "error");
+        showToast("開盤失敗，請檢查 Firestore 規則", "err");
+      }
+    });
+
+    $("btnForceClose").addEventListener("click", async () => {
+      if (!isTestMode()) return;
+      try {
+        await updateDoc(doc(db, "chem_state", "test"), {
+          forcedClosed: true,
+          forcedClosedAt: Date.now()
+        });
+        showToast("⏭️ 已同步立即封盤！", "info");
+      } catch (err) {
+        addLog("ForceCloseErr", err.message, "error");
+      }
+    });
+
+    $("btnFastForward").addEventListener("click", async () => {
+      if (!isTestMode()) return;
+      const cur = state.testState.virtualOffsetMin || 0;
+      try {
+        await updateDoc(doc(db, "chem_state", "test"), {
+          virtualOffsetMin: Math.min(55, cur + 5)
+        });
+      } catch (err) {
+        addLog("FFErr", err.message, "error");
+      }
+    });
+
+    $("btnEndTest").addEventListener("click", async () => {
+      try {
+        await setDoc(doc(db, "chem_state", "test"), { active: false });
+        showToast("已結束測試模式，回到正式模式", "info");
+      } catch (err) {
+        addLog("EndTestErr", err.message, "error");
+      }
+    });
+
+    $("btnClearTest").addEventListener("click", async () => {
+      if (!confirm("確定要清除所有「測試模式」的下注、回報與排行榜紀錄？（不會影響正式資料）")) return;
+      try {
+        const batch = writeBatch(db);
+        for (const colName of ["chem_test_bets", "chem_test_reports", "chem_test_history"]) {
+          const snap = await getDocs(collection(db, colName));
+          snap.forEach((d) => batch.delete(d.ref));
+        }
+        batch.set(doc(db, "chem_state", "test"), { active: false });
+        await batch.commit();
+        showToast("🧹 已清空所有測試紀錄", "ok");
+      } catch (err) {
+        addLog("ClearErr", err.message, "error");
+        showToast("清除失敗：" + err.message, "err");
+      }
+    });
+
+    // ========= 5. 雙回報按鈕（滿 3 人篤定） =========
+    async function sendEventReport(type) {
+      if (!state.connected) return showToast("尚未連上雲端", "err");
+      const cols = getCollections();
+      const sessionId = isTestMode() ? state.testState.sessionId : getTodayLiveSessionId();
+      const clientId = getCurrentClientId();
+      const reportedMin = getCurrentSimOffsetMin();
+
+      const reportRef = doc(db, cols.reports, `${sessionId}_${type}_${clientId}`);
+      try {
+        await setDoc(reportRef, {
+          sessionId,
+          type,
+          clientId,
+          reportedMin,
+          createdAt: Date.now()
+        });
+        showToast(type === "arrive" ? "🚪 已送出「老師來了」回報" : "📖 已送出「開始上課」回報", "ok");
+      } catch (err) {
+        addLog("ReportErr", err.message, "error");
+        showToast("回報失敗：" + err.message, "err");
+      }
+    }
+
+    $("btnReportArrive").addEventListener("click", () => sendEventReport("arrive"));
+    $("btnReportStart").addEventListener("click", () => sendEventReport("start"));
+
+    async function checkAutoConfirmEvents() {
+      const cols = getCollections();
+      const sess = getActiveSession();
+      const sessionId = isTestMode() ? sess?.sessionId : getTodayLiveSessionId();
+      if (!sessionId) return;
+
+      const arriveVotes = state.reports.filter((r) => r.type === "arrive");
+      const startVotes = state.reports.filter((r) => r.type === "start");
+      const stateRef = doc(db, "chem_state", cols.stateDoc);
+
+      // 滿 3 人確認「老師來了」
+      if (arriveVotes.length >= 3 && (sess?.arrivedAtMin === null || sess?.arrivedAtMin === undefined)) {
+        const sorted = arriveVotes.map((v) => v.reportedMin).sort((a, b) => a - b);
+        const lockedArrive = sorted[Math.floor(sorted.length / 2)];
+        try {
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(stateRef);
+            const data = snap.exists() ? snap.data() : { sessionId, weekday: new Date().getDay() };
+            if (data.arrivedAtMin !== null && data.arrivedAtMin !== undefined) return;
+            tx.set(stateRef, { ...data, sessionId, arrivedAtMin: lockedArrive }, { merge: true });
+          });
+        } catch (e) { /* 併發忽略 */ }
+      }
+
+      // 滿 3 人確認「開始上課」並結算
+      if (startVotes.length >= 3 && (sess?.startedAtMin === null || sess?.startedAtMin === undefined)) {
+        const sorted = startVotes.map((v) => v.reportedMin).sort((a, b) => a - b);
+        let lockedStart = sorted[Math.floor(sorted.length / 2)];
+        const currentArrive = sess?.arrivedAtMin ?? lockedStart;
+        if (lockedStart < currentArrive) lockedStart = currentArrive;
+
+        try {
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(stateRef);
+            const data = snap.exists() ? snap.data() : { sessionId, weekday: new Date().getDay() };
+            if (data.settled) return;
+            const finalArrive = data.arrivedAtMin ?? lockedStart;
+            const finalStart = Math.max(finalArrive, lockedStart);
+            tx.set(stateRef, {
+              ...data,
+              sessionId,
+              arrivedAtMin: finalArrive,
+              startedAtMin: finalStart,
+              settled: true
+            }, { merge: true });
+
+            // 寫入歷史紀錄（用於排行榜與圖表）
+            const histRef = doc(db, cols.history, sessionId);
+            tx.set(histRef, {
+              sessionId,
+              weekday: data.weekday || new Date().getDay(),
+              dateLabel: new Date().toLocaleDateString("zh-TW", { month: "numeric", day: "numeric" }),
+              arrivedAtMin: finalArrive,
+              startedAtMin: finalStart,
+              bets: state.bets.map((b) => ({
+                seat: b.seat,
+                nickname: b.nickname,
+                arriveMin: b.arriveMin,
+                startMin: b.startMin,
+                arriveDiff: Math.abs(b.arriveMin - finalArrive),
+                startDiff: Math.abs(b.startMin - finalStart)
+              })),
+              createdAt: Date.now()
+            });
+          });
+        } catch (e) { /* 併發忽略 */ }
+      }
+    }
+
+    // ========= 6. 結算彈窗與彩帶特效 =========
+    function checkSettlementModals() {
+      const sess = getActiveSession();
+      if (!sess || !sess.sessionId) return;
+
+      const arriveKey = `${sess.sessionId}_arrive`;
+      if (sess.arrivedAtMin !== null && sess.arrivedAtMin !== undefined && !state.shownModals.has(arriveKey)) {
+        state.shownModals.add(arriveKey);
+        if (sess.startedAtMin === null || sess.startedAtMin === undefined) {
+          openSettlementModal("arrive", sess.arrivedAtMin, null);
+        }
+      }
+
+      const startKey = `${sess.sessionId}_start`;
+      if (sess.startedAtMin !== null && sess.startedAtMin !== undefined && !state.shownModals.has(startKey)) {
+        state.shownModals.add(startKey);
+        openSettlementModal("start", sess.arrivedAtMin, sess.startedAtMin);
+      }
+    }
+
+    function openSettlementModal(type, actualArrive, actualStart) {
+      const clientId = getCurrentClientId();
+      const myBet = state.bets.find((b) => b.clientId === clientId);
+
+      $("modalEmoji").textContent = type === "arrive" ? "🚪" : "🏆";
+      $("modalBadge").textContent = type === "arrive" ? "滿 3 人回報・階段結算" : "滿 3 人回報・本場最終結算";
+      $("modalTitle").textContent = type === "arrive" ? "老師到教室了！" : "老師開始上課了！";
+      $("modalActualTime").textContent = type === "arrive"
+        ? `實際到班：${minToTimeStr(actualArrive)}`
+        : `到班 ${minToTimeStr(actualArrive)} ｜ 開課 ${minToTimeStr(actualStart)}`;
+
+      if (!myBet) {
+        $("modalMyStats").innerHTML = `<div class="text-slate-500">你本場沒有下注，快看排行榜誰最神準！</div>`;
+      } else {
+        const scored = state.bets.map((b) => {
+          const err = type === "arrive"
+            ? Math.abs(b.arriveMin - actualArrive)
+            : (Math.abs(b.arriveMin - actualArrive) + Math.abs(b.startMin - actualStart)) / 2;
+          return { ...b, err };
+        }).sort((a, b) => a.err - b.err);
+
+        const rank = scored.findIndex((b) => b.clientId === clientId) + 1;
+        const myErr = scored[rank - 1].err;
+        const accuracy = Math.max(0, Math.round(100 - myErr * 4));
+        const beatPct = scored.length > 1 ? Math.round(((scored.length - rank) / (scored.length - 1)) * 100) : 100;
+
+        $("modalMyStats").innerHTML = `
+          <div class="text-xs text-slate-500">${myBet.seat} 號 ${myBet.nickname}</div>
+          <div class="text-2xl font-extrabold text-sky-600">今日第 ${rank} 名 <span class="text-sm text-slate-400">/ ${scored.length} 人</span></div>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 text-xs">
+            <div><div class="text-slate-400">誤差</div><div class="font-bold text-slate-800">${myErr.toFixed(1)} 分</div></div>
+            <div><div class="text-slate-400">神準度</div><div class="font-bold text-emerald-600">${accuracy}%</div></div>
+            <div><div class="text-slate-400">勝過全班</div><div class="font-bold text-indigo-600">${beatPct}%</div></div>
+          </div>
+        `;
+      }
+
+      $("settlementModal").classList.remove("hidden");
+      $("settlementModal").classList.add("flex");
+      launchConfetti();
+    }
+
+    $("btnCloseModal").addEventListener("click", () => {
+      $("settlementModal").classList.add("hidden");
+      $("settlementModal").classList.remove("flex");
+    });
+
+    function launchConfetti() {
+      const canvas = $("confettiCanvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ["#0ea5e9", "#6366f1", "#10b981", "#f59e0b", "#f43f5e"];
+      const parts = Array.from({ length: 80 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 120,
+        r: 4 + Math.random() * 5,
+        vx: (Math.random() - 0.5) * 4,
+        vy: 3 + Math.random() * 5,
+        c: colors[Math.floor(Math.random() * colors.length)]
+      }));
+      let frames = 0;
+      function step() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        parts.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          ctx.fillStyle = p.c;
+          ctx.fillRect(p.x, p.y, p.r, p.r * 1.4);
+        });
+        if (++frames < 110) requestAnimationFrame(step);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(step);
+    }
+
+    // ========= 7. 畫面渲染 =========
+    function renderAll() {
+      const testOn = isTestMode();
+      const phase = getPhase();
+      const sess = getActiveSession();
+
+      // 頂部測試按鈕切換
+      $("btnStartTest").classList.toggle("hidden", testOn);
+      $("btnEndTest").classList.toggle("hidden", !testOn);
+      $("btnForceClose").classList.toggle("hidden", !(testOn && phase === "open"));
+      $("btnFastForward").classList.toggle("hidden", !(testOn && phase === "closed" && !sess?.settled));
+
+      $("modePill").textContent = testOn ? "🧪 跨裝置測試模式" : "正式模式";
+      $("modePill").className = testOn
+        ? "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700"
+        : "px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600";
+
+      $("phaseLabel").textContent =
+        phase === "open" ? "🟢 下注中" :
+        phase === "closed" ? (sess?.settled ? "🏁 本場已結算" : "🔥 封盤計算勝率中") : "⏳ 休盤中";
+
+      // 面板切換
+      $("panelIdle").classList.toggle("hidden", phase !== "idle");
+      $("panelBetting").classList.toggle("hidden", phase !== "open");
+      $("panelClosed").classList.toggle("hidden", phase !== "closed");
+
+      // 下注鎖定檢查（不動表單輸入值）
+      const clientId = getCurrentClientId();
+      const myBet = state.bets.find((b) => b.clientId === clientId);
+      if (myBet) {
+        $("myBetLockedCard").classList.remove("hidden");
+        $("betForm").classList.add("hidden");
+        $("myBetSummary").textContent = `${myBet.seat} 號（${myBet.nickname}）｜ 到班 ${minToTimeStr(myBet.arriveMin)} ／ 開課 ${minToTimeStr(myBet.startMin)}`;
+      } else {
+        $("myBetLockedCard").classList.add("hidden");
+        $("betForm").classList.remove("hidden");
+      }
+
+      // 本場名單
+      $("betListCount").textContent = `${state.bets.length} 人`;
+      if (state.bets.length === 0) {
+        $("betList").innerHTML = `<div class="text-center text-slate-400 py-10 text-xs">尚無同學下注</div>`;
+      } else {
+        $("betList").innerHTML = state.bets.map((b) => {
+          const isMe = b.clientId === clientId;
+          return `
+            <div class="flex items-center justify-between p-2.5 rounded-xl border ${isMe ? "bg-sky-50 border-sky-200" : "bg-slate-50 border-slate-200"}">
+              <div>
+                <span class="font-bold text-slate-900">${b.seat} 號</span>
+                <span class="text-slate-600 ml-1">${b.nickname}</span>
+                ${isMe ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold">我</span>` : ""}
+              </div>
+              <div class="font-mono text-xs text-slate-600">
+                🚪 ${minToTimeStr(b.arriveMin)} ｜ 📖 ${minToTimeStr(b.startMin)}
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // 封盤後雙按鈕狀態
+      if (phase === "closed") {
+        const arriveVotes = state.reports.filter((r) => r.type === "arrive");
+        const startVotes = state.reports.filter((r) => r.type === "start");
+        const iVotedArrive = arriveVotes.some((r) => r.clientId === clientId);
+        const iVotedStart = startVotes.some((r) => r.clientId === clientId);
+        const arriveLocked = sess?.arrivedAtMin !== null && sess?.arrivedAtMin !== undefined;
+        const startLocked = sess?.startedAtMin !== null && sess?.startedAtMin !== undefined;
+
+        $("arriveVoteCount").textContent = arriveLocked ? `已篤定 ${minToTimeStr(sess.arrivedAtMin)}` : `${arriveVotes.length}/3`;
+        $("arriveEventStatus").textContent = arriveLocked ? "✅ 已鎖定老師到班時間" : (iVotedArrive ? "你已按下，等待其他同學確認" : "滿 3 人按下即鎖定到班時間");
+        $("btnReportArrive").disabled = arriveLocked || iVotedArrive;
+
+        $("startVoteCount").textContent = startLocked ? `已篤定 ${minToTimeStr(sess.startedAtMin)}` : `${startVotes.length}/3`;
+        $("startEventStatus").textContent = startLocked ? "✅ 本場已結算並更新排行" : (iVotedStart ? "你已按下，等待其他同學確認" : "滿 3 人按下即鎖定並結算本場");
+        $("btnReportStart").disabled = startLocked || iVotedStart;
+
+        renderProbabilities();
+      }
+      renderDiag();
+    }
+
+    function renderProbabilities() {
+      const simMin = getCurrentSimOffsetMin();
+      const sess = getActiveSession();
+      $("simClockBadge").textContent = `目前盤面時間 ${minToTimeStr(simMin)}`;
+      $("probCountLabel").textContent = `${state.bets.length} 人參戰`;
+
+      if (state.bets.length === 0) {
+        $("probList").innerHTML = `<div class="text-center text-slate-400 py-6 text-xs">本場無人下注</div>`;
+        return;
+      }
+
+      // 依目前時間與已篤定時間動態計算權重勝率
+      const targetArrive = sess?.arrivedAtMin ?? Math.max(simMin, 10);
+      const targetStart = sess?.startedAtMin ?? Math.max(simMin + 5, targetArrive + 3);
+
+      const weights = state.bets.map((b) => {
+        const aDiff = Math.abs(b.arriveMin - targetArrive);
+        const sDiff = Math.abs(b.startMin - targetStart);
+        // 若老師還沒來，已經過去的預測時間勝率大幅降低
+        const aPenalty = (sess?.arrivedAtMin == null && b.arriveMin < simMin) ? 8 : 0;
+        const sPenalty = (sess?.startedAtMin == null && b.startMin < simMin) ? 8 : 0;
+        const score = Math.exp(-(aDiff + sDiff + aPenalty + sPenalty) / 6);
+        return { ...b, score };
+      });
+      const total = weights.reduce((acc, w) => acc + w.score, 0) || 1;
+      weights.sort((a, b) => b.score - a.score);
+
+      $("probList").innerHTML = weights.map((w, idx) => {
+        const pct = ((w.score / total) * 100).toFixed(1);
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-800">#${idx + 1} ${w.seat} 號 ${w.nickname}</span>
+              <span class="font-mono font-bold text-indigo-600">${pct}%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 rounded-full" style="width:${Math.min(100, pct)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ========= 8. 三大排行榜 =========
+    function renderLeaderboard() {
+      const stats = new Map();
+      state.history.forEach((h) => {
+        (h.bets || []).forEach((b) => {
+          if (!stats.has(b.seat)) {
+            stats.set(b.seat, { seat: b.seat, nickname: b.nickname, count: 0, aSum: 0, sSum: 0 });
+          }
+          const rec = stats.get(b.seat);
+          rec.nickname = b.nickname;
+          rec.count += 1;
+          rec.aSum += b.arriveDiff ?? 0;
+          rec.sSum += b.startDiff ?? 0;
+        });
+      });
+
+      const list = Array.from(stats.values()).map((r) => {
+        const avgErr =
+          state.lbFilter === "arrive" ? r.aSum / r.count :
+          state.lbFilter === "start" ? r.sSum / r.count :
+          (r.aSum + r.sSum) / (2 * r.count);
+        return { ...r, avgErr };
+      }).sort((a, b) => a.avgErr - b.avgErr);
+
+      if (list.length === 0) {
+        $("leaderboardList").innerHTML = `<div class="text-center text-slate-400 py-10 text-xs">完成至少一場結算後顯示排行</div>`;
+        return;
+      }
+
+      $("leaderboardList").innerHTML = list.map((r, i) => {
+        const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-2">
+              <span class="w-7 text-center font-bold">${medal}</span>
+              <div>
+                <div class="font-bold text-slate-900">${r.seat} 號 ${r.nickname}</div>
+                <div class="text-[11px] text-slate-400">累計 ${r.count} 場</div>
+              </div>
+            </div>
+            <div class="text-right font-mono">
+              <div class="text-xs font-extrabold text-emerald-600">平均誤差 ${r.avgErr.toFixed(1)} 分</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.querySelectorAll(".lb-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lbFilter = btn.dataset.lb;
+        document.querySelectorAll(".lb-tab").forEach((b) => {
+          const active = b.dataset.lb === state.lbFilter;
+          b.className = `lb-tab px-2.5 py-1 rounded-md ${active ? "bg-white shadow-sm text-slate-900" : "text-slate-500"}`;
+        });
+        renderLeaderboard();
+      });
+    });
+
+    // ========= 9. 四大時間統計圖表 =========
+    function renderChart() {
+      const filtered = state.chartFilter === "all"
+        ? state.history
+        : state.history.filter((h) => String(h.weekday) === state.chartFilter);
+
+      const labels = filtered.map((h, i) => `${h.dateLabel || "場次" + (i + 1)} (${WEEKDAY_NAMES[h.weekday]?.slice(2) || ""})`);
+      const arriveData = filtered.map((h) => h.arrivedAtMin);
+      const startData = filtered.map((h) => h.startedAtMin);
+
+      if (state.chartInstance) state.chartInstance.destroy();
+      const ctx = $("historyChart").getContext("2d");
+      state.chartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: labels.length ? labels : ["尚無紀錄"],
+          datasets: [
+            {
+              label: "到教室時間",
+              data: arriveData.length ? arriveData : [null],
+              borderColor: "#0ea5e9",
+              backgroundColor: "rgba(14, 165, 233, 0.15)",
+              tension: 0.3,
+              fill: false,
+              pointRadius: 5
+            },
+            {
+              label: "開始上課時間",
+              data: startData.length ? startData : [null],
+              borderColor: "#6366f1",
+              backgroundColor: "rgba(99, 102, 241, 0.15)",
+              tension: 0.3,
+              fill: false,
+              pointRadius: 5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              min: 0,
+              max: 55,
+              ticks: {
+                stepSize: 5,
+                callback: (v) => minToTimeStr(v)
+              }
+            }
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${minToTimeStr(ctx.parsed.y)}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    document.querySelectorAll(".chart-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.chartFilter = btn.dataset.chart;
+        document.querySelectorAll(".chart-tab").forEach((b) => {
+          const active = b.dataset.chart === state.chartFilter;
+          b.className = `chart-tab px-2.5 py-1 rounded-md ${active ? "bg-white shadow-sm text-slate-900" : "text-slate-500"}`;
+        });
+        renderChart();
+      });
+    });
+
+    // ========= 10. 診斷視窗與每秒時鐘（只更新文字，不碰表單） =========
+    $("btnDiagOpen").addEventListener("click", () => {
+      renderDiag();
+      $("diagModal").classList.remove("hidden");
+      $("diagModal").classList.add("flex");
+    });
+    const closeDiag = () => {
+      $("diagModal").classList.add("hidden");
+      $("diagModal").classList.remove("flex");
+    };
+    $("btnDiagClose").addEventListener("click", closeDiag);
+    $("btnDiagOk").addEventListener("click", closeDiag);
+    $("btnReconnect").addEventListener("click", () => {
+      connectAuth();
+      showToast("正在嘗試重新連線...", "info");
+    });
+
+    let lastPhase = "";
+    setInterval(() => {
+      const now = new Date();
+      $("todayWeekday").textContent = `${now.getMonth() + 1}/${now.getDate()} ${WEEKDAY_NAMES[now.getDay()]}`;
+      $("clockDisplay").textContent = now.toTimeString().slice(0, 8);
+
+      const phase = getPhase();
+      if (phase !== lastPhase) {
+        lastPhase = phase;
+        renderAll();
+      }
+
+      if (phase === "open") {
+        let remainSec = 0;
+        if (isTestMode()) {
+          remainSec = Math.max(0, Math.ceil((state.testState.closeAt - Date.now()) / 1000));
+        } else {
+          const target = new Date(now);
+          target.setHours(12, 50, 0, 0);
+          remainSec = Math.max(0, Math.ceil((target - now) / 1000));
+        }
+        const mm = String(Math.floor(remainSec / 60)).padStart(2, "0");
+        const ss = String(remainSec % 60).padStart(2, "0");
+        $("betCountdown").textContent = `距離封盤 ${mm}:${ss}`;
+      } else if (phase === "closed") {
+        renderProbabilities();
+      }
+    }, 1000);
+
+    renderChart();
+  </script>
+</body>
+</html>
